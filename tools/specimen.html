@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Cyber Fish Tank · 标本页</title>
+<style>
+  html, body { margin: 0; background: #060d16; overflow: hidden; }
+  canvas { display: block; }
+  .tag { position: fixed; color: #8fb3c8; font: 13px ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<canvas id="tank"></canvas>
+<script src="../src/theme.js"></script>
+<script src="../src/species.js"></script>
+<script src="../src/util.js"></script>
+<script src="../src/gl.js"></script>
+<script src="../src/shaders.js"></script>
+<script src="../src/ribbons.js"></script>
+<script src="../src/fish.js"></script>
+<script src="../src/shrimp.js"></script>
+<script src="../src/decor.js"></script>
+<script src="../src/env.js"></script>
+<script src="../src/sim.js"></script>
+<script src="../src/render.js"></script>
+<script>
+/*
+ * 标本页：把某一种鱼/虾单独放大摆好，用来评估造型、配色、姿态。
+ * 只在浏览器里用，配合 tools/shot.mjs 的 specimen 动作截图。
+ *
+ * 参数（URL query）：
+ *   theme=cyber        主题名
+ *   real=1             1:1 像素（默认按 dpr 缩放）
+ *   same=1             同一个鱼种摆一排（对比眼睛等细节）
+ *   shrimp=1           摆黑壳虾
+ *   big=1              虾放大 3.2 倍
+ *   climb=1            虾攀在水草上（需要 shrimp=1）
+ *   plant=N            用第 N 棵水草
+ *   full=1             按实机窗口尺寸（1600x1000 @2x）渲染
+ */
+(function () {
+  const CT = window.CyberTank;
+  const canvas = document.getElementById('tank');
+  const params = new URLSearchParams(location.search);
+  const REAL = params.get('real') === '1';
+  const SHRIMP_MODE = params.get('shrimp') === '1';
+  const CLIMB = params.get('climb') === '1';
+  const FULL = params.get('full') === '1';
+  const W = FULL ? 1600 : (SHRIMP_MODE ? 1000 : (REAL ? 1040 : 1400));
+  const H = FULL ? 1000 : (SHRIMP_MODE ? 420 : (REAL ? 680 : 760));
+  const dpr = FULL ? 2 : (SHRIMP_MODE ? 1 : (REAL ? 2 : 1));
+  const CSS_1TO1 = params.get('px') === '1';
+
+  if (FULL) { canvas.width = W * dpr; canvas.height = H * dpr; }
+  else { canvas.width = W; canvas.height = H; }
+  canvas.style.width = (CSS_1TO1 ? W : W / dpr) + 'px';
+  canvas.style.height = (CSS_1TO1 ? H : H / dpr) + 'px';
+
+  const renderer = CT.createRenderer(canvas);
+  const sim = CT.createSim();
+  renderer.resize(FULL ? W * dpr : W, FULL ? H * dpr : H);
+  if (FULL) sim.setRect({ x: 0, y: 0, w: W * dpr, h: H * dpr }, dpr);   // 与实机窗口同尺寸
+  else sim.setRect({ x: 16 * dpr, y: 16 * dpr, w: W - 32 * dpr, h: H - 32 * dpr }, dpr);
+
+  // 标本页只保留要看的东西：攀爬模式要留水草，其余装饰清空
+  const CLEAR = CLIMB
+    ? ['rocks', 'corals', 'stars', 'pebbles', 'plankton', 'emitters', 'bubbles']
+    : ['plants', 'rocks', 'corals', 'stars', 'pebbles', 'plankton', 'emitters', 'bubbles'];
+  for (const k of CLEAR) sim[k].length = 0;
+
+  // 黑壳虾：固定摆位，方便对比造型
+  if (SHRIMP_MODE) {
+    const sc0 = params.get('big') === '1' ? 3.2 : 1;
+    sim.shrimps.length = 0;
+    if (CLIMB) {
+      const p = sim.plants[Math.floor(params.get('plant') || 4)] || sim.plants[0];
+      const idx = sim.plants.indexOf(p);
+      sim.shrimps.push({ u: p.u, dir: 1, speed: 0, scale: sc0, phase: 0, pause: 0,
+        mode: 'up', plant: idx, lastPlant: -1, tt: 0.45, ttMax: 0.6 });
+      sim.shrimps.push({ u: p.u, dir: -1, speed: 0, scale: sc0, phase: 1.6, pause: 0,
+        mode: 'rest', plant: idx, lastPlant: -1, tt: 0.25, ttMax: 0.6 });
+    } else {
+      sim.shrimps.push({ u: 0.28, dir: 1, speed: 0, scale: sc0, phase: 0, pause: 0,
+        mode: 'walk', plant: -1, lastPlant: -1, tt: 0, ttMax: 0 });
+      sim.shrimps.push({ u: 0.66, dir: -1, speed: 0, scale: sc0, phase: 1.6, pause: 0,
+        mode: 'walk', plant: -1, lastPlant: -1, tt: 0, ttMax: 0 });
+    }
+  }
+
+  // 每个鱼种挑一条，放大后摆成两排
+  const seen = new Set(); const picks = [];
+  for (const f of sim.fish) { if (!seen.has(f.sp)) { seen.add(f.sp); picks.push(f); } }
+  const SAME = params.get('same') === '1';
+  const n = SAME ? 6 : picks.length;
+  const STYLES = ['W', 'P', 'Q', 'R', 'S', 'T'];
+  const base = picks[picks.length - 1];
+  for (let i = 0; i < n; i++) {
+    const f = SAME ? Object.assign({}, base) : picks[i];
+    sim.fish[i] = f;
+  }
+  sim.active = n;
+  for (let i = 0; i < n; i++) {
+    const f = sim.fish[i];
+    if (!REAL) f.sp = Object.assign({}, f.sp, { len: 150 });
+    if (SAME) {
+      f.sp = base.sp;
+      f.x = 130 + i * 165;
+      f.y = 340;
+      f.a = 0;
+      f.z = 1; f.phase = 0; f.bend = 0; f.panic = 0;
+      f.eyeStyle = STYLES[i];
+    } else {
+      f.x = (REAL ? 210 : 250) + (i % 3) * (REAL ? 330 : 450);
+      f.y = (REAL ? 170 : 190) + Math.floor(i / 3) * (REAL ? 330 : 380);
+      f.a = [0, 0.35, -0.3, 0.15, -0.5, 0.6][i % 6];
+      f.z = 1; f.phase = 0; f.bend = 0; f.panic = 0;
+    }
+    const lab = document.createElement('div');
+    lab.className = 'tag';
+    lab.textContent = f.eyeStyle || f.sp.name || f.sp.color;
+    lab.style.left = (f.x / dpr - 20) + 'px';
+    lab.style.top = (f.y / dpr + 60) + 'px';
+    document.body.appendChild(lab);
+  }
+
+  const themeName = params.get('theme') || 'cyber';
+  const theme = CT.THEMES[themeName];
+  const SHC = params.get('shc');
+  if (SHC) {   // 临时改虾的体色，用来挑配色
+    const n = parseInt(SHC.slice(1), 16);
+    theme.shrimp = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
+  // t=秒数 可以把时间钉死，方便做重构前后的逐像素比对
+  const FIXED_T = params.get('t') !== null ? parseFloat(params.get('t')) : null;
+  let t0 = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    sim.time = FIXED_T !== null ? FIXED_T : (now - t0) / 1000 * 0.35;
+    renderer.draw({
+      sim: sim, theme: theme, bright: 1.0, bloom: 1.0, backdrop: 0.0,
+      scan: 0.0, time: sim.time, dpr: dpr,
+    });
+  }
+  requestAnimationFrame(frame);
+  if (FIXED_T !== null) {           // 钉死时间前先让模拟跑一会，游姿才自然
+    for (let i = 0; i < 240; i++) sim.update(1 / 60);
+    sim.time = FIXED_T;
+  }
+
+  window.specimenReady = true;
+  window.specimenInfo = { species: n, scale: sim.scale, theme: themeName };
+  // 标本页输出被观察对象的位置（CSS 像素），截图脚本据此精确裁切
+  window.specimenShrimpPos = sim.shrimps.map((sp) => {
+    const pose = sim.shrimpPose(sp, sim.time);
+    return [pose.x0 / dpr, pose.y0 / dpr, pose.L / dpr];
+  });
+  window.specimenHeadPos = sim.fish.slice(0, n).map((f) => {
+    const L = f.sp.len * sim.scale * 1.25;
+    return [f.x / dpr - Math.cos(f.a) * L * 0.11, f.y / dpr - Math.sin(f.a) * L * 0.11];
+  });
+})();
+</script>
+</body>
+</html>
