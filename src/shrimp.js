@@ -41,6 +41,7 @@
       lastPlant: -1,               // 上次爬过的那棵，避免重复
       tt: 0,                       // 沿水草的高度比例（0 = 根部，1 = 梢头）
       ttMax: 0,                    // 这趟打算爬到多高
+      target: -1,                  // 正在吃的残渣编号
     };
   }
 
@@ -56,6 +57,16 @@
         else if (sp.u > 0.96) { sp.u = 0.96; sp.dir = -1; }
         if (rnd() < dt * 0.12) sp.pause = 2 + rnd() * 3;   // 停下来刮食
         if (rnd() < dt * 0.02) sp.dir = -sp.dir;           // 偶尔掉头
+        // 泥面上有残渣就过去吃：黑壳虾是清道夫
+        if (sim.detritus.length && rnd() < dt * 1.5) {
+          let bi = -1, bd = 0.22;
+          for (let i = 0; i < sim.detritus.length; i++) {
+            const du = Math.abs(sim.detritus[i].u - sp.u);
+            if (du < bd) { bd = du; bi = i; }
+          }
+          if (bi >= 0) { sp.mode = 'feed'; sp.target = bi; }
+        }
+        if (sp.mode !== 'walk') continue;                 // 找到残渣，这一趟先不爬草
         if (rnd() < dt * 0.05 && sim.plants.length) {     // 偶尔想爬到水草上
           // 挑一棵就近的草（避开刚爬过的那棵），太靠边的草不爬，免得半个身子出缸
           const cand = [];
@@ -72,6 +83,42 @@
           sp.lastPlant = idx;
           sp.dir = sim.plants[idx].u > sp.u ? 1 : -1;
         }
+      } else if (sp.mode === 'feed') {
+        // 走向残渣
+        const d = sim.detritus[sp.target];
+        if (!d) { sp.mode = 'walk'; sp.pause = 0.4; }
+        else {
+          const du = d.u - sp.u;
+          if (Math.abs(du) < 0.006) {
+            sp.u = d.u;
+            sp.mode = 'eat';
+            sp.pause = 1.2 + rnd() * 1.6;
+          } else {
+            sp.u += (du > 0 ? 1 : -1) * sp.speed * sc / R.w * dt;
+          }
+        }
+      } else if (sp.mode === 'eat') {
+        // 用触须去夹碎屑
+        sp.pause -= dt;
+        if (rnd() < dt * 3) {
+          const d = sim.detritus[sp.target];
+          if (d) {
+            const idx = sim.detritus.indexOf(d);
+            if (idx >= 0) {
+              sim.detritus.splice(idx, 1);
+              const L = SHRIMP_LEN * sim.scale * sp.scale;
+              for (let k = 0; k < 3; k++) {
+                sim.crumbs.push({
+                  x: R.x + sp.u * R.w + (rnd() - 0.5) * 6 * sc,
+                  y: sim.soilY(R.x + sp.u * R.w) - L * 0.1,
+                  vx: (rnd() - 0.5) * 40 * sc, vy: -(20 + rnd() * 40) * sc,
+                  r: (0.5 + rnd() * 0.7) * sc, life: 0.4 + rnd() * 0.3,
+                });
+              }
+            }
+          }
+        }
+        if (sp.pause <= 0) { sp.mode = 'walk'; sp.pause = 0.3; }
       } else if (sp.mode === 'seek') {
         // 走向选中的水草
         const p = sim.plants[sp.plant];
@@ -130,6 +177,13 @@
       x0 = R.x + sp.u * R.w;
       y0 = sim.soilY(x0) - L * 0.13;
       dx = sp.dir; dy = 0; pvx = 0; pvy = 1;
+      if (sp.mode === 'eat') {
+        // 低头吃碎屑：身子往前下方倾，触须指着泥面
+        const ang = 0.5;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        dx = sp.dir * c; dy = s;
+        pvx = -s; pvy = Math.abs(c);
+      }
     }
     return { x0: x0, y0: y0, dx: dx, dy: dy, pvx: pvx, pvy: pvy, L: L };
   }
@@ -219,15 +273,18 @@
         0.45 * sc, pale, 0.3 * bright, 0.4);
     }
 
-    // 触须：一对超长触须向前舒展
+    // 触须：一对超长触须向前舒展；吃碎屑时会朝泥面快速扫动
+    const eating = sp.mode === 'eat';
+    const sweep = eating ? Math.sin(t * 7 + sp.phase) * 0.22 : 0;
     for (let k = 0; k < 2; k++) {
       const sway = Math.sin(t * 1.8 + sp.phase + k * 1.5) * 0.1;
-      const a0 = -0.16 + k * 0.3 + sway;
-      const a1 = -0.02 + k * 0.26 + sway * 1.4;
+      const a0 = -0.16 + k * 0.3 + sway + (eating ? 0.5 + sweep : 0);
+      const a1 = -0.02 + k * 0.26 + sway * 1.4 + (eating ? 0.75 + sweep : 0);
       const mid = 0.47 + Math.cos(a1) * 1.25;
       const midy = -0.05 + Math.sin(a1) * 1.25;
-      const tip = 0.47 + Math.cos(a1 + 0.22) * (2.6 + k * 0.35);
-      const tipy = -0.05 + Math.sin(a1 + 0.22) * (2.6 + k * 0.35) + 0.12;
+      const reach = eating ? 1.5 + k * 0.2 : 2.6 + k * 0.35;
+      const tip = 0.47 + Math.cos(a1 + 0.22) * reach;
+      const tipy = -0.05 + Math.sin(a1 + 0.22) * reach + 0.12;
       rb.line(X(0.47, -0.05), Y(0.47, -0.05),
         X(0.47 + Math.cos(a0) * 0.6, -0.05 + Math.sin(a0) * 0.6),
         Y(0.47 + Math.cos(a0) * 0.6, -0.05 + Math.sin(a0) * 0.6), 0.3 * sc, pale, 0.26 * bright, 0.4);

@@ -41,5 +41,10 @@
     return n / 2;
   }
 
+  // species.js 既可能挂在 window 上（浏览器），也可能挂在 globalThis 上（node 端测试）
+  const SPECIES_DEF = (typeof globalThis !== 'undefined' && globalThis.CyberTankSpecies)
+    || (global && global.CyberTankSpecies) || null;
+
   CT.Util = { TAU, WHITE, mulberry32, wrap, clamp, byZ, roundRectInto };
+  CT.SPECIES_DEF = SPECIES_DEF;
 })(window);

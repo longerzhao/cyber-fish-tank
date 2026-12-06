@@ -16,15 +16,15 @@
   // name/count/max 是给人看的部分，以 species.js 为准（外壳层的托盘菜单读的是同一份）；
   // 这里写的只是没加载 species.js 时的兜底默认值
   const SPECIES = [
-    { name: '中型灯鱼', count: 9, max: 20, len: 58, wid: 0.15, speed: 44, turn: 2.2, tailFreq: 6.5, tailAmp: 0.15, tailLen: 0.3, tailSpread: 0.5, dorsal: 0.55, color: 0, school: 1.0 },
-    { name: '小型灯鱼', count: 12, max: 20, len: 36, wid: 0.19, speed: 64, turn: 3.4, tailFreq: 10, tailAmp: 0.19, tailLen: 0.34, tailSpread: 0.42, dorsal: 0.4, color: 1, school: 0.8 },
-    { name: '细长鱼', count: 3, max: 10, len: 84, wid: 0.075, speed: 28, turn: 1.3, tailFreq: 4.0, tailAmp: 0.1, tailLen: 0.2, tailSpread: 0.65, dorsal: 0.8, color: 2, school: 0.35 },
-    { name: '迷你鱼', count: 12, max: 20, len: 25, wid: 0.24, speed: 82, turn: 4.4, tailFreq: 13, tailAmp: 0.22, tailLen: 0.38, tailSpread: 0.38, dorsal: 0.35, color: 1, school: 1.4 },
-    { name: '圆肚鱼', count: 8, max: 20, len: 27, wid: 0.24, speed: 54, turn: 3.0, tailFreq: 8, tailAmp: 0.18, tailLen: 0.32, tailSpread: 0.5, dorsal: 0.45, color: 2, school: 1.1 },
-    { name: '大型细长鱼', count: 2, max: 8, len: 92, wid: 0.085, speed: 22, turn: 1.1, tailFreq: 3.2, tailAmp: 0.08, tailLen: 0.18, tailSpread: 0.7, dorsal: 0.5, color: 0, school: 0.25 },
+    { name: '中型灯鱼', count: 9, max: 20, diet: 'flake', len: 58, wid: 0.15, speed: 44, turn: 2.2, tailFreq: 6.5, tailAmp: 0.15, tailLen: 0.3, tailSpread: 0.5, dorsal: 0.55, color: 0, school: 1.0 },
+    { name: '小型灯鱼', count: 12, max: 20, diet: 'flake', len: 36, wid: 0.19, speed: 64, turn: 3.4, tailFreq: 10, tailAmp: 0.19, tailLen: 0.34, tailSpread: 0.42, dorsal: 0.4, color: 1, school: 0.8 },
+    { name: '细长鱼', count: 3, max: 10, diet: 'pellet', len: 84, wid: 0.075, speed: 28, turn: 1.3, tailFreq: 4.0, tailAmp: 0.1, tailLen: 0.2, tailSpread: 0.65, dorsal: 0.8, color: 2, school: 0.35 },
+    { name: '迷你鱼', count: 12, max: 20, diet: 'worm', len: 25, wid: 0.24, speed: 82, turn: 4.4, tailFreq: 13, tailAmp: 0.22, tailLen: 0.38, tailSpread: 0.38, dorsal: 0.35, color: 1, school: 1.4 },
+    { name: '圆肚鱼', count: 8, max: 20, diet: 'pellet', len: 27, wid: 0.24, speed: 54, turn: 3.0, tailFreq: 8, tailAmp: 0.18, tailLen: 0.32, tailSpread: 0.5, dorsal: 0.45, color: 2, school: 1.1 },
+    { name: '大型细长鱼', count: 2, max: 8, diet: 'pellet', len: 92, wid: 0.085, speed: 22, turn: 1.1, tailFreq: 3.2, tailAmp: 0.08, tailLen: 0.18, tailSpread: 0.7, dorsal: 0.5, color: 0, school: 0.25 },
   ];
   // species.js 存在时以它为准，保证托盘菜单里显示的名字与数量和画面一致
-  const SPECIES_DEF = global.CyberTankSpecies || null;
+  const SPECIES_DEF = CT.SPECIES_DEF;
   if (SPECIES_DEF && Array.isArray(SPECIES_DEF.fish)) {
     SPECIES.forEach(function (sp, i) {
       const d = SPECIES_DEF.fish[i];
@@ -32,6 +32,7 @@
       if (d.name) sp.name = d.name;
       if (typeof d.count === 'number') sp.count = d.count;
       if (typeof d.max === 'number') sp.max = d.max;
+      if (d.diet) sp.diet = d.diet;
     });
   }
   const MAX_FISH = SPECIES_DEF && SPECIES_DEF.maxFish ? SPECIES_DEF.maxFish : 90;
@@ -46,10 +47,13 @@
   const order = [];
 
   function makeFish(sp, rnd, rect, top, ground) {
+    const seed = rnd() * 100;
     return {
       sp: sp, x: rect.x + rnd() * rect.w, y: top + rnd() * (ground - top),
       a: rnd() * TAU, s: sp.speed * (0.6 + rnd() * 0.4), z: rnd(),
-      phase: rnd() * TAU, panic: 0, bend: 0, seed: rnd() * 100, eat: 0, flip: -1,
+      phase: rnd() * TAU, panic: 0, bend: 0, seed: seed, eat: 0, flip: -1,
+      // 初始饱食度 0.5 ~ 0.8：直接由已有的随机数派生，不额外消耗随机流
+      full: 0.5 + (seed % 1) * 0.3,
     };
   }
 
@@ -57,7 +61,6 @@
   function update(ctx) {
     const { sim, fish, food, n, sc, t, dt, rnd, left, right, top, ground } = ctx;
     const nR = 120 * sc, nR2 = nR * nR, sepR = 42 * sc, m = 70 * sc;
-    const foodRange2 = 420 * sc * 420 * sc;
     const padX = 12 * sc, padT = 8 * sc, padB = 10 * sc;
 
     for (let i = 0; i < n; i++) {
@@ -109,22 +112,28 @@
       if (dT < m) dy += (1 - dT / m) * 2.4;
       if (dB < m) dy -= (1 - dB / m) * 2.4;
 
-      // 追食物
+      // 追食物：吃饱了就不追，合口味的优先找
       let chase = 0;
-      if (food.length && f.eat <= 0) {
-        let best = foodRange2, target = null;
+      const hunger = clamp((0.62 - f.full) / 0.62, 0, 1);
+      f.hunger = hunger;
+      if (food.length && hunger > 0.03) {
+        const range = (240 + 340 * hunger) * sc;
+        let bestScore = Infinity, bestD2 = 0, target = null;
         for (let k = 0; k < food.length; k++) {
           const p = food[k];
           if (p.air) continue;
           const ddx = p.x - f.x, ddy = p.y - f.y;
           const d2 = ddx * ddx + ddy * ddy;
-          if (d2 < best) { best = d2; target = p; }
+          if (d2 > range * range) continue;
+          // 合口味的食物打分打折，所以鱼会优先去吃自己爱吃的
+          const score = d2 * (p.type === sp.diet ? 0.5 : 1);
+          if (score < bestScore) { bestScore = score; bestD2 = d2; target = p; }
         }
         if (target) {
-          const d = Math.sqrt(best) || 1;
-          chase = 1;
-          dx += ((target.x - f.x) / d) * 3.0;
-          dy += ((target.y - f.y) / d) * 3.0;
+          const d = Math.sqrt(bestD2) || 1;
+          chase = 0.45 + 0.55 * hunger;
+          dx += ((target.x - f.x) / d) * 3.0 * chase;
+          dy += ((target.y - f.y) / d) * 3.0 * chase;
         }
       }
 
@@ -148,6 +157,8 @@
       f.phase += sp.tailFreq * (0.4 + f.s / (sp.speed * sc + 1e-3)) * dt;
       f.panic *= Math.exp(-dt * 1.3);
       if (f.eat > 0) f.eat -= dt;
+      // 饱食度随时间下降，饿了就更积极地找吃的
+      f.full = Math.max(0, f.full - dt * 0.014);
       if (rnd() < dt * 0.06) {
         ctx.spawnBubble(f.x - Math.cos(f.a) * sp.len * sc * 0.3, f.y - Math.sin(f.a) * sp.len * sc * 0.3, 0.6);
       }
@@ -161,7 +172,11 @@
         const er = 7 * sc * (0.6 + 0.6 * f.z);
         const ddx = f.x - p.x, ddy = f.y - p.y;
         if (ddx * ddx + ddy * ddy < er * er) {
+          // 吃饱了就挑食：不合口味的先放着
+          const liked = p.type === f.sp.diet;
+          if (!liked && f.full > 0.85) continue;
           food.splice(i, 1);
+          f.full = clamp(f.full + (p.nutrition || 1) * 0.16, 0, 1);
           f.eat = 2.0 + rnd() * 1.6;
           f.panic *= 0.3;
           // 进食反馈：一个小环加几粒飞溅
@@ -181,12 +196,15 @@
     }
   }
 
-  function draw(rb, f, th, bright, sc) {
+  function draw(rb, f, th, bright, sc, sim) {
     const sp = f.sp;
     const L = sp.len * sc * (0.62 + 0.63 * f.z);
-    const W = L * sp.wid;
+    // 吃得饱的鱼身略圆一点，饿久了就偏瘦
+    const W = L * sp.wid * (0.86 + 0.14 * (f.full === undefined ? 0.6 : f.full));
     const col = th.fish[sp.color];
-    const vis = (0.36 + 0.64 * f.z) * bright;
+    const night = sim ? (sim.night || 0) : 0;
+    const tur = sim ? (sim.turbidity || 0) : 0;
+    const vis = (0.36 + 0.64 * f.z) * bright * (1 - 0.25 * tur);
     const fx = Math.cos(f.a), fy = Math.sin(f.a);
     const rx = -fy, ry = fx;
     const amp = sp.tailAmp * (1 + 1.1 * f.panic);
@@ -289,6 +307,10 @@
     const eyeX = ex + enx * up * eo;
     const eyeY = ey + eny * up * eo;
     const ec = th.eye;
+    // 夜里眼睛会反光：多一层更亮更大的光晕
+    if (night > 0.05) {
+      rb.disc(eyeX, eyeY, er * (1.5 + night * 1.4), ec, 0.16 * night * vis, 12, 0.4);
+    }
     rb.disc(eyeX, eyeY, er * 0.95, ec, 0.32 * vis, 14, 0.4);                                 // 柔和外晕
     rb.disc(eyeX, eyeY, er * 0.58, ec, 0.62 * vis, 12, 0.4);                                // 眼珠
     rb.disc(eyeX - er * 0.14, eyeY - er * 0.14, Math.max(0.45 * sc, er * 0.16), WHITE, 0.55 * vis, 8, 0.4); // 高光
@@ -299,7 +321,7 @@
     order.length = 0;
     for (let i = 0; i < sim.active; i++) order.push(sim.fish[i]);
     order.sort(byZ);
-    for (let i = 0; i < order.length; i++) draw(rb, order[i], th, bright, sc);
+    for (let i = 0; i < order.length; i++) draw(rb, order[i], th, bright, sc, sim);
   }
 
   CT.Fish = { SPECIES, MAX_FISH, makeFish, update, draw, drawAll };

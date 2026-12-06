@@ -17,6 +17,11 @@ const THEMES = [
 ];
 const BRIGHTS = [[1, '100%'], [0.75, '75%'], [0.5, '50%'], [0.25, '25%']];
 const BACKDROPS = [[0, '全透明'], [0.25, '25%'], [0.5, '50%'], [0.8, '80%']];
+const DAY_MODES = [
+  { key: 'system', label: '跟随系统时间' },
+  { key: 'bright', label: '常亮（白天）' },
+  { key: 'cycle', label: '缓慢呼吸' },
+];
 
 const DEFAULTS = {
   bounds: null,
@@ -24,7 +29,7 @@ const DEFAULTS = {
   bright: 1,
   bloom: 1,
   backdrop: 0.5,
-  autoCycle: true,
+  dayMode: 'system',   // system 跟随系统时间 / bright 常亮 / cycle 缓慢呼吸
   paused: false,
   clickThrough: false,
   alwaysOnTop: true,
@@ -33,6 +38,7 @@ const DEFAULTS = {
   autoLaunch: false,
   seenHint: false,
   counts: null,   // { fish: [各鱼种数量], shrimp: 数量 }，null 表示用默认数量
+  foodType: SPECIES.defaultFood || 'flake',   // 当前鱼食种类
 };
 
 // 鱼群数量：把配置里的值收进合法范围（单个上限 + 合计上限）
@@ -84,6 +90,8 @@ let win = null;
 let tray = null;
 let saveTimer = null;
 let quitting = false;
+// 渲染层定时上报的运行时状态（水质、昼夜），托盘菜单要显示
+let runtime = { turbidity: 0, night: 0, foodType: config.foodType, dayMode: config.dayMode };
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -103,6 +111,8 @@ function loadConfig() {
     // 首次启动或配置损坏时用默认值
   }
   if (!THEMES.some((t) => t.key === config.theme)) config.theme = DEFAULTS.theme;
+  if (!DAY_MODES.some((d) => d.key === config.dayMode)) config.dayMode = DEFAULTS.dayMode;
+  if (!SPECIES.foods.some((f) => f.key === config.foodType)) config.foodType = DEFAULTS.foodType;
   config.bright = clamp(Number(config.bright) || 1, 0.2, 1);
   config.backdrop = clamp(Number(config.backdrop) || 0, 0, 0.9);
   config.bloom = clamp(Number(config.bloom) || 0, 0, 2);
@@ -314,6 +324,12 @@ function feedAtCursor() {
   win.webContents.send('tank:feed', over ? p.x - b.x : b.width / 2, over ? p.y - b.y : b.height / 2);
 }
 
+// 换水：让渲染层冲一遍浑水，浊度归零、残渣被冲走
+function changeWater() {
+  if (!win || !win.isVisible()) return;
+  win.webContents.send('tank:water-change');
+}
+
 // ---- 托盘菜单 ----
 
 function update(patch) {
@@ -385,8 +401,23 @@ function buildMenu() {
       click: () => update({ bloom: config.bloom > 0 ? 0 : 1 }),
     },
     {
-      label: '昼夜循环', type: 'checkbox', checked: config.autoCycle,
-      click: () => update({ autoCycle: !config.autoCycle }),
+      label: '昼夜',
+      submenu: DAY_MODES.map((d) => ({
+        label: d.label, type: 'radio', checked: config.dayMode === d.key,
+        click: () => update({ dayMode: d.key }),
+      })),
+    },
+    {
+      label: '鱼食种类',
+      submenu: SPECIES.foods.map((f) => ({
+        label: f.name + '（' + f.note + '）', type: 'radio', checked: config.foodType === f.key,
+        click: () => update({ foodType: f.key }),
+      })),
+    },
+    {
+      label: '换水（水质 ' + Math.round((1 - runtime.turbidity) * 100) + '%）',
+      accelerator: 'CommandOrControl+Shift+W',
+      click: changeWater,
     },
     {
       label: '帧率',
@@ -423,7 +454,9 @@ function buildMenu() {
         { label: '空格  暂停 / 继续', enabled: false },
         { label: 'B     辉光开关', enabled: false },
         { label: 'H     面板底色', enabled: false },
-        { label: 'C     昼夜循环', enabled: false },
+        { label: 'N     昼夜模式', enabled: false },
+        { label: 'Q     切换鱼食', enabled: false },
+        { label: 'W     换水', enabled: false },
         { label: '[ ]   亮度增减', enabled: false },
         { label: 'I     性能面板', enabled: false },
       ],
@@ -451,6 +484,7 @@ function registerShortcuts() {
     ['CommandOrControl+Shift+F', feedAtCursor],
     ['CommandOrControl+Shift+T', () => update({ clickThrough: !config.clickThrough })],
     ['CommandOrControl+Shift+H', toggleVisible],
+    ['CommandOrControl+Shift+W', changeWater],
   ];
   for (const [accel, fn] of shortcuts) {
     if (!globalShortcut.register(accel, fn)) console.warn('[tank] 快捷键注册失败:', accel);
@@ -487,6 +521,14 @@ ipcMain.on('tank:hint-shown', () => {
     config.seenHint = true;
     saveConfig();
   }
+});
+// 渲染层上报运行时状态（水质等），菜单里的百分比要跟着变
+ipcMain.on('tank:runtime', (_e, d) => {
+  if (!d) return;
+  const before = Math.round((1 - runtime.turbidity) * 100);
+  runtime = Object.assign(runtime, d);
+  const after = Math.round((1 - runtime.turbidity) * 100);
+  if (before !== after) refreshMenu();
 });
 
 if (!app.requestSingleInstanceLock()) {

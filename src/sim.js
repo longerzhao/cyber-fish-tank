@@ -8,6 +8,7 @@
   const Shrimp = CT.Shrimp;
   const Decor = CT.Decor;
   const Env = CT.Env;
+  const Ecology = CT.Ecology;
 
   CT.createSim = function () {
     const rnd = mulberry32(0x5eed1234);
@@ -17,6 +18,8 @@
       fish: [], plants: [], rocks: [], pebbles: [], bubbles: [], food: [], ripples: [], plankton: [], emitters: [],
       corals: [], stars: [], bursts: [], sparks: [], grains: [], soilTop: null, shrimps: [],
       soilPts: new Float32Array(Decor.SOIL_N * 2),
+      night: 0,        // 0 白天，1 深夜
+      warm: 0,         // 日出日落的暖色强度
     };
     const fish = sim.fish;
 
@@ -36,6 +39,26 @@
     for (let i = 0; i < Shrimp.DEFAULT_COUNT; i++) sim.shrimps.push(Shrimp.make(i, rnd));
     Env.create(sim, rnd);
     Decor.createReefs(sim, rnd);
+    Ecology.create(sim, rnd);
+
+    // 鱼食：种类来自 species.js，托盘菜单与渲染层共用一份
+    const SPEC = CT.SPECIES_DEF;
+    const FOODS = (SPEC && SPEC.foods) || [
+      { key: 'flake', name: '薄片', color: [1.0, 0.78, 0.46], size: 1, sink: 1, nutrition: 1, life: 26 },
+    ];
+    sim.foods = FOODS;
+    sim.foodType = (SPEC && SPEC.defaultFood) || FOODS[0].key;
+    sim.foodDef = FOODS[0];
+    sim.setFoodType = function (key) {
+      const def = FOODS.find(function (f) { return f.key === key; });
+      if (!def) return sim.foodType;
+      sim.foodType = def.key;
+      sim.foodDef = def;
+      return sim.foodType;
+    };
+    sim.setFoodType(sim.foodType);
+    // 换水：冲一遍浑水，浊度归零、残渣被冲走
+    sim.changeWater = function () { return Ecology.changeWater(sim); };
 
     // 泥面采样点：随窗口尺寸重算，update 与 build 共用
     Decor.buildSoil(sim);
@@ -153,6 +176,7 @@
       const left = R.x, right = R.x + R.w, top = sim.top, ground = sim.ground;
 
       Env.update({ sim, dt, t, sc, rnd, left, right, top, ground });
+      Ecology.update({ sim, dt, t, sc, rnd, left, right, top, ground });
       Shrimp.update({ sim, dt, rnd, sc, R });
       Fish.update({ sim, fish, food: sim.food, n: sim.active, sc, t, dt, rnd, left, right, top, ground, spawnBubble: function (x, y, k) { Env.spawnBubble(sim, x, y, k, rnd); } });
     };
@@ -160,8 +184,9 @@
     sim.build = function (rb, th, bright) {
       const sc = sim.scale, t = sim.time;
       Decor.drawBack(rb, sim, th, bright, sc, t);
-      Env.draw(rb, sim, th, bright, sc);
+      Env.draw(rb, sim, th, bright, sc, t);
       Decor.drawFront(rb, sim, th, bright, sc, t);
+      Ecology.draw(rb, sim, th, bright, sc, t);
       Shrimp.drawAll(rb, sim, th, bright, sc, t);
       Fish.drawAll(rb, sim, th, bright, sc);
     };

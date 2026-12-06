@@ -16,6 +16,14 @@ contextBridge.exposeInMainWorld('tankShell', {
   onFeed(cb) {
     ipcRenderer.on('tank:feed', (_e, x, y) => cb(x, y));
   },
+  // 换水：主进程托盘菜单或全局快捷键触发
+  onWaterChange(cb) {
+    ipcRenderer.on('tank:water-change', () => cb());
+  },
+  // 渲染层上报运行时状态（水质、昼夜），供托盘菜单显示
+  runtime(data) {
+    ipcRenderer.send('tank:runtime', data);
+  },
   // 在鱼缸内弹出主进程菜单
   contextMenu() {
     ipcRenderer.send('tank:context-menu');

@@ -13,10 +13,12 @@ global.window = {};
 require(join(ROOT, 'src/species.js'));
 require(join(ROOT, 'src/theme.js'));
 require(join(ROOT, 'src/util.js'));
+require(join(ROOT, 'src/daynight.js'));
 require(join(ROOT, 'src/fish.js'));
 require(join(ROOT, 'src/shrimp.js'));
 require(join(ROOT, 'src/decor.js'));
 require(join(ROOT, 'src/env.js'));
+require(join(ROOT, 'src/ecology.js'));
 require(join(ROOT, 'src/sim.js'));
 
 let pass = 0, fail = 0;
@@ -105,6 +107,70 @@ ok(tiny.active < tiny.fish.length, '小窗口只出一部分鱼');
 const kinds = new Set();
 for (let i = 0; i < tiny.active; i++) kinds.add(tiny.fish[i].sp.name);
 ok(kinds.size > 1, '小窗口里各鱼种按比例出现，不是整种被砍掉');
+
+// ---- 6. 昼夜 ----
+section('昼夜');
+const at = (h) => CT.dayNight(new Date(2024, 0, 1, h, 0, 0));
+ok(at(12).night === 0, '正午是白天');
+ok(at(7).night < 0.1, '早上七点天刚亮');
+ok(at(18).night < 0.2, '傍晚六点还没全黑');
+ok(at(2).night > 0.9, '凌晨两点接近全黑');
+ok(CT.dayState('bright').night === 0, '常亮模式不黑');
+ok(CT.dayState('cycle', new Date(0)).night >= 0, '呼吸模式可用');
+
+// ---- 7. 鱼食与饱食度 ----
+section('鱼食与饱食度');
+const sim3 = newSim();
+ok(sim3.foods.length === 3, '三种鱼食都在');
+ok(sim3.species.every((s) => s.diet && sim3.foods.some((f) => f.key === s.diet)), '每个鱼种都有对应的口味');
+ok(sim3.setFoodType('worm') === 'worm' && sim3.foodDef.key === 'worm', '可以切换鱼食种类');
+ok(sim3.setFoodType('不存在的') === 'worm', '非法鱼食种类被忽略');
+sim3.setFoodType('flake');
+sim3.feed(sim3.rect.x + sim3.rect.w / 2, sim3.top + 60);
+ok(sim3.food.length > 0 && sim3.food[0].type === 'flake', '投喂生成对应种类的鱼食');
+ok(sim3.food[0].nutrition > 0, '鱼食带营养值');
+const fullBefore = sim3.fish[0].full;
+for (let i = 0; i < 120; i++) sim3.update(1 / 60);
+ok(sim3.fish[0].full < fullBefore, '饱食度随时间下降');
+
+// 让一条灯鱼正好贴在鱼食上，看它吃不吃
+const sim4 = newSim();
+sim4.setFoodType('flake');
+const eater = sim4.fish.find((f) => f.sp.diet === 'flake');
+eater.full = 0.2;
+sim4.food.push({
+  x: eater.x, y: eater.y, vy: 0, age: 0, life: 30, seed: 0, r: 2, shade: 1,
+  air: false, type: 'flake', nutrition: 1, sink: 1, color: [1, 0.8, 0.5],
+});
+sim4.update(1 / 60);
+ok(eater.full > 0.2, '鱼吃到合口味的食物后饱食度上升');
+
+// ---- 8. 生态闭环：残渣、浊度、换水 ----
+section('生态闭环');
+const sim5 = newSim();
+sim5.food.push({
+  x: sim5.rect.x + 200, y: sim5.ground - 2, vy: 0, age: 0, life: 0.01, seed: 0,
+  r: 2, shade: 1, air: false, type: 'worm', nutrition: 1.7, sink: 1.2, color: [1, 1, 1],
+});
+sim5.update(1 / 60);
+ok(sim5.detritus.length > 0, '沉底的鱼食烂掉后变成残渣');
+const tur0 = sim5.turbidity;
+for (let i = 0; i < 60; i++) sim5.update(1 / 60);
+ok(sim5.turbidity > tur0, '残渣让水变浑');
+ok(sim5.changeWater() === true, '可以换水');
+for (let i = 0; i < 120; i++) sim5.update(1 / 60);
+ok(sim5.turbidity < tur0, '换水后浊度下降');
+
+// 虾是清道夫：会找到泥面上的残渣并吃掉
+const sim6 = newSim();
+sim6.detritus.push({ u: 0.5, r: 1, age: 0, life: 600 });
+for (const s of sim6.shrimps) { s.u = 0.5; s.mode = 'walk'; s.pause = 0; }
+let ate = false;
+for (let i = 0; i < 60 * 90; i++) {
+  sim6.update(1 / 60);
+  if (sim6.detritus.length === 0) { ate = true; break; }
+}
+ok(ate, '虾会找到并吃掉泥面上的残渣');
 
 // ---- 结果 ----
 console.log(`\n${fail ? '✗' : '✓'} 通过 ${pass} 项，失败 ${fail} 项`);

@@ -16,6 +16,9 @@
   const framePts = new Float32Array(56);
   const bracketPts = new Float32Array(18);
   const soilPts = new Float32Array(SOIL_N * 2);
+  const beamPts = new Float32Array(24);
+  const beamW = new Float32Array(12);
+  const beamA = new Float32Array(12);
   const grainCol = [0, 0, 0];
 
   // 水草、礁石、卵石、泥面起伏
@@ -231,7 +234,31 @@
     }
     rb.strip(surfPts, SURF_N, 1.0 * sc, th.water, 0.75 * bright, false, null);
     for (let i = 0; i < SURF_N; i++) surfPts[i * 2 + 1] += 5 * sc;
-    rb.strip(surfPts, SURF_N, 0.6 * sc, th.water, 0.3 * bright, false, null);  }
+    rb.strip(surfPts, SURF_N, 0.6 * sc, th.water, 0.3 * bright, false, null);
+
+    // 夜里的月光：水面下斜斜的一道光束，随着波纹轻轻晃动
+    if (sim.night > 0.05) {
+      const moon = [0.72, 0.84, 1.0];
+      const mx = left + R.w * 0.72;
+      const N = 12;
+      for (let i = 0; i < N; i++) {
+        const k = i / (N - 1);
+        const y = top + 2 * sc + k * waterH * 0.52;
+        const wob = 0.75 + 0.25 * Math.sin(t * 1.1 + i * 0.8);
+        beamPts[i * 2] = mx + Math.sin(t * 0.6 + k * 2.4) * 7 * sc;
+        beamPts[i * 2 + 1] = y;
+        beamA[i] = (1 - k) * (1 - k) * wob * sim.night;
+        beamW[i] = (30 - 20 * k) * sc;
+      }
+      rb.strip(beamPts, N, beamW, moon, 0.55 * bright, false, beamA);
+      // 水面上被月光点亮的几道波纹
+      for (let i = 0; i < 4; i++) {
+        const yy = top + Math.sin((mx / sc) * 0.018 + t * 1.2) * 2.6 * sc + (i - 1) * 2.2 * sc;
+        const ww = (16 + 10 * Math.sin(t * 0.9 + i)) * sc;
+        rb.line(mx - ww, yy, mx + ww, yy, 0.8 * sc, moon, sim.night * 0.28 * bright);
+      }
+    }
+  }
 
   // 泥面线、泥粒、小石子：最后画，盖住植物根部
   function drawFront(rb, sim, th, bright, sc, t) {

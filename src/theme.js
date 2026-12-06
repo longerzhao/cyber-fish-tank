@@ -88,6 +88,83 @@
     };
   };
 
+  function cloneTheme(theme) {
+    return {
+      key: theme.key, label: theme.label,
+      fish: theme.fish.map((c) => c.slice()),
+      plant: theme.plant.map((c) => c.slice()),
+      frame: theme.frame.slice(),
+      accent: theme.accent.slice(),
+      water: theme.water.slice(),
+      food: theme.food.slice(),
+      coral: theme.coral.slice(),
+      tint: theme.tint.slice(),
+      eye: theme.eye.slice(),
+      soil: theme.soil.slice(),
+      shrimp: theme.shrimp.slice(),
+    };
+  }
+
+  // 夜里：整体压暗并往深蓝里偏，只留一点本色
+  const NIGHT = [0.05, 0.10, 0.26];
+  function nightColor(c) {
+    return [c[0] * 0.34 + NIGHT[0], c[1] * 0.44 + NIGHT[1], c[2] * 0.66 + NIGHT[2]];
+  }
+
+  // 夜晚调色：k = 0 白天，1 深夜
+  CT.nightMix = function (theme, k) {
+    k = Math.min(1, Math.max(0, k || 0));
+    if (k <= 0.001) return theme;
+    const out = cloneTheme(theme);
+    const mixAll = function (list) {
+      for (let i = 0; i < list.length; i++) list[i] = lerpColor(list[i], nightColor(list[i]), k);
+    };
+    mixAll(out.fish);
+    mixAll(out.plant);
+    ['frame', 'accent', 'water', 'food', 'coral', 'tint', 'eye', 'soil', 'shrimp'].forEach(function (name) {
+      out[name] = lerpColor(out[name], nightColor(out[name]), k);
+    });
+    return out;
+  };
+
+  // 日出日落：往暖色偏一点
+  CT.warmMix = function (theme, k) {
+    k = Math.min(1, Math.max(0, k || 0)) * 0.4;
+    if (k <= 0.001) return theme;
+    const out = cloneTheme(theme);
+    const warm = [1.0, 0.55, 0.22];
+    const mixAll = function (list) {
+      for (let i = 0; i < list.length; i++) list[i] = lerpColor(list[i], warm, k);
+    };
+    mixAll(out.fish);
+    mixAll(out.plant);
+    ['frame', 'accent', 'water', 'food', 'coral', 'tint', 'eye', 'soil', 'shrimp'].forEach(function (name) {
+      out[name] = lerpColor(out[name], warm, k);
+    });
+    return out;
+  };
+
+  // 水浑：底色发黄发闷，其余颜色压暗一点
+  CT.murkMix = function (theme, k) {
+    k = Math.min(1, Math.max(0, k || 0));
+    if (k <= 0.001) return theme;
+    const out = cloneTheme(theme);
+    const murky = [0.21, 0.19, 0.10];
+    out.water = lerpColor(out.water, murky, k * 0.8);
+    const dim = function (list) {
+      for (let i = 0; i < list.length; i++) {
+        list[i] = [list[i][0] * (1 - 0.26 * k), list[i][1] * (1 - 0.26 * k), list[i][2] * (1 - 0.26 * k)];
+      }
+    };
+    dim(out.fish);
+    dim(out.plant);
+    ['frame', 'accent', 'water', 'food', 'coral', 'tint', 'eye', 'soil', 'shrimp'].forEach(function (name) {
+      const c = out[name];
+      out[name] = [c[0] * (1 - 0.26 * k), c[1] * (1 - 0.26 * k), c[2] * (1 - 0.26 * k)];
+    });
+    return out;
+  };
+
   CT.lerpPalette = function (cur, target, k) {
     const out = { key: target.key, fish: [], plant: [] };
     for (let i = 0; i < cur.fish.length; i++) out.fish.push(lerpColor(cur.fish[i], target.fish[i], k));

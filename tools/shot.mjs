@@ -7,6 +7,7 @@
  *   node tools/shot.mjs specimen  [--theme cyber] [--shrimp] [--climb] [--plant N]
  *   node tools/shot.mjs composite [--light|--dark]          桌面合成预览图
  *   node tools/shot.mjs stats     [--target dev|packaged]   状态自检（fps/quads/鱼虾数）
+ *   node tools/shot.mjs night     [--target dev|packaged]   夜晚画面（强制天黑后截图）
  *
  * app / feed / themes / stats 需要应用带调试端口在跑：
  *   开发版： ./node_modules/.bin/electron . --remote-debugging-port=9335
@@ -162,6 +163,11 @@ async function appAction(kind) {
       await cdp.shot(join(outDir, `theme-${th}.png`));
     }
     await cdp.ev('tank.setTheme("cyber"); 0');
+  } else if (kind === 'night') {
+    await cdp.ev('tank.setForcedNight(1); 0');
+    await sleep(2000);
+    await cdp.shot(join(outDir, 'night.png'));
+    await cdp.ev('tank.setForcedNight(null); 0');
   } else if (kind === 'stats') {
     console.log(JSON.stringify(JSON.parse(await cdp.ev('JSON.stringify(tank.stats())')), null, 2));
   }
