@@ -136,11 +136,17 @@ async function composite() {
   if (!existsSync(src)) { console.error('✗ 先跑 node tools/shot.mjs app 生成 shots/tmp/page.png'); process.exit(1); }
   const html = join(ROOT, 'tools', flag('light') ? 'composite-light.html' : 'composite-dark.html');
   const out = join(outDir, flag('light') ? 'preview-bright.png' : 'preview-dark.png');
+  try { require('node:fs').unlinkSync(out); } catch (e) {}
+  const start = Date.now();
   const chrome = spawn(CHROME, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--window-size=1040,650',
     `--screenshot=${out}`, `file://${html}`,
   ], { stdio: 'ignore' });
-  await sleep(2500);
+  // 图片有 10MB 左右，Chrome 写文件要时间，等久一点再收进程
+  for (let i = 0; i < 40; i++) {
+    if (existsSync(out) && Date.now() - start > 1500) break;
+    await sleep(500);
+  }
   chrome.kill();
   console.log('  →', out.replace(ROOT + '/', ''));
 }
