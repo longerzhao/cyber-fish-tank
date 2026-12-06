@@ -26,7 +26,11 @@ function git(...args) {
   return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: MB }).trim();
 }
 function gitBuf(...args) {
-  return execFileSync('git', args, { cwd: ROOT, encoding: 'buffer', maxBuffer: MB });
+  const input = (args.length && typeof args[args.length - 1] === 'object') ? args.pop() : null;
+  return execFileSync('git', args, {
+    cwd: ROOT, encoding: 'buffer', maxBuffer: MB,
+    ...(input ? { input: Buffer.isBuffer(input.input) ? input.input : Buffer.from(String(input.input)) } : {}),
+  });
 }
 function api(method, endpoint, body) {
   // 网络偶尔会 TLS 超时，重试几次
@@ -170,8 +174,8 @@ if (DRY) { console.log('（dry-run，未推送）'); process.exit(0); }
 
 const remoteCommit = api('POST', `/repos/${owner}/${repo}/git/commits`, {
   message: msg, tree: newTree.sha, parents: [remoteHead],
-  author: { name: a[1], email: a[2], date: isoOf(a[3], a[4]) },
-  committer: { name: c[1], email: c[2], date: isoOf(c[3], c[4]) },
+  author: { name: a[1], email: a[2], date: isoOf(Number(a[3]), a[4]) },
+  committer: { name: c[1], email: c[2], date: isoOf(Number(c[3]), c[4]) },
 });
 
 // 在本地复刻这个提交（含远端可能做的消息尾缀调整）
