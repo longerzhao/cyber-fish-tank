@@ -8,6 +8,7 @@
     "start": "electron .",
     "icon": "node tools/make-icon.cjs",
     "dist": "electron-builder --mac --dir",
+    "dmg": "bash tools/make-dmg.sh",
     "zip": "ditto -c -k --sequesterRsrc --keepParent dist/mac-arm64/CyberFishTank.app dist/CyberFishTank-mac-arm64.zip",
     "test": "node tools/smoke-test.mjs",
     "shot": "node tools/shot.mjs",

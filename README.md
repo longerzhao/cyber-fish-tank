@@ -23,12 +23,24 @@ npm install
 npm start
 ```
 
-打包成 macOS 应用（需要 `npm run dist`，不要用 `npx electron-builder`，否则不会注入 `.npmrc` 里的 Electron 镜像）：
+## 打包成 macOS 应用
+
+工程用的是 electron-builder，三种产物各有各的用处：
 
 ```bash
-npm run dist     # 产出 dist/mac-arm64/CyberFishTank.app
-npm run zip      # 产出 dist/CyberFishTank-mac-arm64.zip
+npm run dist     # 免安装的 .app：dist/mac-arm64/CyberFishTank.app
+npm run dmg      # 可分发的安装包：dist/CyberFishTank-mac-arm64.dmg（双击即装）
+npm run zip      # 打包成 zip：dist/CyberFishTank-mac-arm64.zip
 ```
+
+几点说明：
+
+- **必须用 `npm run dist`**，不要用 `npx electron-builder`：`.npmrc` 里把 Electron 二进制指向了国内镜像（`npmmirror.com`），直接调 `npx` 不会注入这个配置，会去 GitHub 下 Electron 然后卡住。
+- **`npm run dmg` 走的是 `tools/make-dmg.sh`**，用系统 `hdiutil` 拼的，没走 electron-builder 的 dmg 目标——后者构建时要去下载辅助组件，这台机器连不上外网。
+- **签名是临时的（ad-hoc，`identity: "-"`）**。自己机器上直接双击能开；拷到别的 Mac 上第一次打开会被 Gatekeeper 拦（"无法验证开发者"），在「系统设置 → 隐私与安全性」里点「仍要打开」即可。要让别人装得顺，需要有 Apple 开发者证书并配置 `CSC_LINK` / `CSC_KEY_PASSWORD` 做正式签名和公证（notarization）。
+- 应用里没有写死任何外部素材：托盘图标是 `tools/make-icon.cjs` 用代码画的 PNG，`build/icon.icns` 也是脚本生成的。
+- 打包只包含 `src/`、`shell/`、`package.json`（见 `package.json` 的 `build.files`），`tools/`、`shots/`、`dist/` 都不会进包。
+
 
 ## 快捷键
 
@@ -89,6 +101,7 @@ tools/
   shot.mjs        截图与验收工具（见 tools/README.md）
   smoke-test.mjs  冒烟测试
   push-via-api.mjs 通过 GitHub git-data API 推送（这台机器连不上 github.com:443）
+  make-dmg.sh     用 hdiutil 离线生成可安装的 .dmg
 shots/             预览图
 ```
 
