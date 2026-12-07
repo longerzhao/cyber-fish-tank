@@ -4,6 +4,19 @@
 
 ![整缸效果](shots/preview-dark.png)
 
+## 下载安装
+
+**[⬇ 下载 CyberFishTank v0.1.0（macOS / Apple Silicon）](https://github.com/longerzhao/cyber-fish-tank/releases/tag/v0.1.0)**
+
+| 附件 | 大小 | 说明 |
+| --- | --- | --- |
+| [CyberFishTank-mac-arm64.dmg](https://github.com/longerzhao/cyber-fish-tank/releases/download/v0.1.0/CyberFishTank-mac-arm64.dmg) | 126 MB | 双击打开，把 CyberFishTank 拖进「应用程序」即可 |
+| [CyberFishTank-mac-arm64.zip](https://github.com/longerzhao/cyber-fish-tank/releases/download/v0.1.0/CyberFishTank-mac-arm64.zip) | 115 MB | 免安装版，解压即用 |
+
+> 装好后鱼缸会常驻桌面：透明置顶、可鼠标穿透。它没有 Dock 图标，入口在菜单栏右侧的托盘图标里（右键有托盘菜单与快捷键说明）。首次打开若被 Gatekeeper 拦住，去「系统设置 → 隐私与安全性」点「仍要打开」。
+
+> 安装包放在 **Release 附件**而不是仓库文件里：GitHub 仓库内单文件上限 100 MB，而 dmg 有 126 MB，直接提交会被服务端拒掉（GH006）；Release 附件上限 2 GB，正好适合放这种大文件。
+
 ## 它有什么
 
 - **六种鱼**：群游、同类对齐聚集、互相避让、觅食、受惊炸散
